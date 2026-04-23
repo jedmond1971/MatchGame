@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+  <title>🐾 Animal Memory Match</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      background: linear-gradient(160deg, #fde8f5 0%, #e8eeff 45%, #d5f5e8 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 12px 40px;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    h1 {
+      font-size: 2.4rem;
+      color: #6d28d9;
+      text-shadow: 3px 3px 0 #ede9fe;
+      margin-bottom: 20px;
+    }
+
+    /* ── Mute button ── */
+    #mute-btn {
+      position: fixed;
+      top: calc(14px + env(safe-area-inset-top, 0px));
+      right: calc(14px + env(safe-area-inset-right, 0px));
+      z-index: 900;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 2px solid #7c3aed;
+      background: #fff;
+      font-size: 1.4rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+      touch-action: manipulation;
+      transition: background 0.15s;
+    }
+    #mute-btn:hover { background: #ede9fe; }
+
+    /* ── Mode toggle ── */
+    .mode-btns {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .mode-btn {
+      padding: 8px 20px;
+      border-radius: 50px;
+      border: 3px solid #10b981;
+      background: #fff;
+      color: #059669;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.18s, transform 0.1s;
+      touch-action: manipulation;
+    }
+    .mode-btn:hover  { background: #d1fae5; }
+    .mode-btn:active { transform: scale(0.95); }
+    .mode-btn.active {
+      background: #10b981;
+      border-color: #059669;
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.4);
+    }
+
+    /* ── Difficulty buttons ── */
+    .diff-btns {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .diff-btn {
+      padding: 10px 24px;
+      border-radius: 50px;
+      border: 3px solid #7c3aed;
+      background: #fff;
+      color: #7c3aed;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.18s, transform 0.1s;
+      touch-action: manipulation;
+    }
+    .diff-btn:hover  { background: #ede9fe; }
+    .diff-btn:active { transform: scale(0.95); }
+    .diff-btn.active {
+      background: #fbbf24;
+      border-color: #d97706;
+      color: #78350f;
+      box-shadow: 0 3px 10px rgba(251, 191, 36, 0.45);
+    }
+
+    /* ── Stats bar ── */
+    .stats {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .stat {
+      background: #fff;
+      padding: 8px 20px;
+      border-radius: 22px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #5b21b6;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    /* ── Card grid ── */
+    #grid { display: grid; gap: 12px; }
+
+    /* ── Card 3D flip ── */
+    .card {
+      perspective: 700px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .card.flipped .card-inner,
+    .card.matched .card-inner { transform: rotateY(180deg); }
+
+    .card-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .card-back {
+      background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+      border: 3px solid #6d28d9;
+      color: #fff;
+      font-size: 2.6rem;
+      font-weight: 900;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    .card-front {
+      background: #fff5cc;
+      border: 3px solid #fbbf24;
+      transform: rotateY(180deg);
+    }
+    /* Letter / number cards — background set inline per value; override border only */
+    .card-front.text-card {
+      border: 3px solid rgba(0, 0, 0, 0.15);
+      color: #fff;
+      font-weight: 900;
+    }
+    /* Matched animal cards get a green wash; text-cards keep inline bg, get green border/glow */
+    .card.matched .card-front {
+      background: #d1fae5;   /* inline bg on text-cards wins over this */
+      border-color: #059669;
+      box-shadow: 0 0 18px rgba(5, 150, 105, 0.5);
+    }
+    .card.matched .card-inner { animation: matchPop 0.32s ease both; }
+    @keyframes matchPop {
+      0%   { transform: rotateY(180deg) scale(1); }
+      55%  { transform: rotateY(180deg) scale(1.2); }
+      100% { transform: rotateY(180deg) scale(1); }
+    }
+
+    /* ── Flying stars ── */
+    .star {
+      position: fixed;
+      pointer-events: none;
+      z-index: 500;
+      animation: starFly 1.1s ease-out forwards;
+    }
+    @keyframes starFly {
+      from { opacity: 1; transform: translateY(0)     scale(1.3); }
+      to   { opacity: 0; transform: translateY(-160px) scale(0.3); }
+    }
+
+    /* ── Welcome overlay ── */
+    #welcome-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(160deg, #fde8f5 0%, #e8eeff 45%, #d5f5e8 100%);
+      z-index: 2000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-y: auto;
+      padding: 20px 0;
+    }
+    #welcome-overlay.hidden { display: none; }
+
+    .welcome-box {
+      background: #fff;
+      border-radius: 28px;
+      padding: 40px 44px;
+      text-align: center;
+      max-width: 440px;
+      width: 92%;
+      box-shadow: 0 16px 50px rgba(0, 0, 0, 0.15);
+      max-height: calc(100svh - 40px);
+      overflow-y: auto;
+    }
+    .welcome-animal {
+      font-size: 4rem;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .welcome-title {
+      font-size: 2rem;
+      color: #6d28d9;
+      font-weight: 900;
+      margin-bottom: 6px;
+      text-shadow: 2px 2px 0 #ede9fe;
+    }
+    .welcome-prompt {
+      font-size: 1.2rem;
+      color: #555;
+      margin-bottom: 22px;
+    }
+    .name-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .name-btn {
+      padding: 14px 10px;
+      border-radius: 18px;
+      border: none;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.12s, box-shadow 0.12s;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    }
+    .name-btn:hover  { transform: scale(1.06); }
+    .name-btn:active { transform: scale(0.97); }
+    .name-btn:nth-child(1) { background: linear-gradient(135deg, #f472b6, #ec4899); }
+    .name-btn:nth-child(2) { background: linear-gradient(135deg, #60a5fa, #3b82f6); }
+    .name-btn:nth-child(3) { background: linear-gradient(135deg, #34d399, #10b981); }
+    .name-btn:nth-child(4) { background: linear-gradient(135deg, #fb923c, #f97316); }
+
+    .someone-else-btn {
+      background: none;
+      border: 2px dashed #a78bfa;
+      color: #7c3aed;
+      border-radius: 50px;
+      padding: 10px 24px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+      margin-bottom: 14px;
+      transition: background 0.15s;
+    }
+    .someone-else-btn:hover { background: #f5f3ff; }
+
+    #custom-name-area {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    #custom-name-area.show { display: flex; }
+
+    #custom-name-input {
+      width: 100%;
+      max-width: 240px;
+      padding: 10px 16px;
+      border-radius: 50px;
+      border: 2px solid #a78bfa;
+      font-size: 1.1rem;
+      text-align: center;
+      outline: none;
+      font-family: inherit;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    #custom-name-input:focus { border-color: #7c3aed; }
+
+    .lets-play-btn {
+      padding: 12px 32px;
+      border-radius: 50px;
+      border: none;
+      background: linear-gradient(135deg, #7c3aed, #a855f7);
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.12s;
+      box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
+    }
+    .lets-play-btn:hover  { transform: scale(1.05); }
+    .lets-play-btn:active { transform: scale(0.97); }
+
+    /* ── Win overlay ── */
+    #win-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    #win-overlay.show { display: flex; }
+
+    .win-box {
+      background: #fff;
+      border-radius: 28px;
+      padding: 36px 48px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      max-width: 420px;
+      width: 90%;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+    }
+    #win-stars {
+      font-size: 2.8rem;
+      letter-spacing: 4px;
+      margin-bottom: 2px;
+    }
+    #win-star-label {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #7c3aed;
+      margin-bottom: 10px;
+    }
+    .win-trophy {
+      font-size: 5.5rem;
+      display: block;
+      margin-bottom: 10px;
+      animation: trophyBounce 0.6s ease infinite alternate;
+    }
+    @keyframes trophyBounce {
+      from { transform: translateY(0)     rotate(-4deg); }
+      to   { transform: translateY(-14px) rotate(4deg); }
+    }
+    .win-title {
+      font-size: clamp(1.4rem, 5.5vw, 2.3rem);
+      color: #7c3aed;
+      font-weight: 900;
+      margin-bottom: 12px;
+    }
+    .win-msg {
+      font-size: 1.1rem;
+      color: #555;
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+    #win-best-score {
+      font-size: 1rem;
+      color: #666;
+      margin-bottom: 24px;
+      min-height: 1.4em;
+    }
+    .new-best { color: #d97706; font-weight: 700; }
+
+    .play-again-btn {
+      padding: 15px 40px;
+      border-radius: 50px;
+      border: none;
+      background: linear-gradient(135deg, #7c3aed, #a855f7);
+      color: #fff;
+      font-size: 1.35rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.15s, box-shadow 0.15s;
+      box-shadow: 0 6px 22px rgba(124, 58, 237, 0.45);
+    }
+    .play-again-btn:hover  { transform: scale(1.07); box-shadow: 0 8px 28px rgba(124, 58, 237, 0.55); }
+    .play-again-btn:active { transform: scale(0.97); }
+
+    .win-sparkle {
+      position: absolute;
+      pointer-events: none;
+      animation: sparkleRise linear infinite;
+    }
+    @keyframes sparkleRise {
+      0%   { transform: translateY(110%)  rotate(0deg);   opacity: 0; }
+      12%  { opacity: 1; }
+      88%  { opacity: 1; }
+      100% { transform: translateY(-120%) rotate(540deg); opacity: 0; }
+    }
+
+    @media (max-width: 460px) {
+      .win-box { padding: 28px 24px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Welcome overlay ────────────────────────────────── -->
+<div id="welcome-overlay">
+  <div class="welcome-box">
+    <span class="welcome-animal">🐾</span>
+    <div class="welcome-title">Animal Memory Match</div>
+    <p class="welcome-prompt">Who's playing today?</p>
+    <div class="name-btns">
+      <button class="name-btn" onclick="pickName('Ellie')">Ellie</button>
+      <button class="name-btn" onclick="pickName('Riley')">Riley</button>
+      <button class="name-btn" onclick="pickName('Elijah')">Elijah</button>
+      <button class="name-btn" onclick="pickName('Russ')">Russ</button>
+    </div>
+    <button class="someone-else-btn" onclick="showCustomName()">Someone else! ✏️</button>
+    <div id="custom-name-area">
+      <input id="custom-name-input" type="text" placeholder="Your name…" maxlength="20" />
+      <button class="lets-play-btn" onclick="pickCustomName()">Let's Play! 🎮</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Mute button ────────────────────────────────────── -->
+<button id="mute-btn" onclick="toggleMute()" title="Mute / Unmute">🔊</button>
+
+<!-- ── Game ──────────────────────────────────────────── -->
+<h1>🐾 Animal Match!</h1>
+
+<div class="mode-btns">
+  <button class="mode-btn active" data-mode="animals" onclick="setMode('animals')">🐾 Animals</button>
+  <button class="mode-btn" data-mode="letters" onclick="setMode('letters')">🔤 Letters</button>
+  <button class="mode-btn" data-mode="numbers" onclick="setMode('numbers')">🔢 Numbers</button>
+</div>
+
+<div class="diff-btns">
+  <button class="diff-btn" data-count="4"  onclick="startGame(4)">Easy (4)</button>
+  <button class="diff-btn" data-count="8"  onclick="startGame(8)">Medium (8)</button>
+  <button class="diff-btn" data-count="12" onclick="startGame(12)">Hard (12)</button>
+</div>
+
+<div class="stats">
+  <div class="stat">⭐ Matches: <span id="match-count">0</span></div>
+  <div class="stat">🎯 Tries: <span id="tries-count">0</span></div>
+</div>
+
+<div id="grid"></div>
+
+<!-- ── Win overlay ────────────────────────────────────── -->
+<div id="win-overlay">
+  <div class="win-box">
+    <div id="win-stars"></div>
+    <div id="win-star-label"></div>
+    <span class="win-trophy">🏆</span>
+    <div class="win-title" id="win-title">You did it!</div>
+    <p class="win-msg" id="win-msg"></p>
+    <div id="win-best-score"></div>
+    <button class="play-again-btn" onclick="replayGame()">Play Again 😊</button>
+  </div>
+</div>
+
+<script>
+  /* ── Constants ─────────────────────────────────────── */
+
+  const ANIMALS = ['🐶','🐱','🐸','🐮','🐼','🦁','🐨','🐯','🦊','🐺','🐷','🐻'];
+  const LETTERS = ['A','B','C','D','E','F','G','H','I','J','K','L'];
+  const NUMBERS = ['1','2','3','4','5','6','7','8','9','10','11','12'];
+
+  const CARD_COLORS = [
+    '#FF6B6B','#FF9F43','#FECA57','#1DD1A1',
+    '#54A0FF','#9B59B6','#FF6B81','#2ECC71',
+    '#48DBFB','#FF9FF3','#F368E0','#00B894',
+  ];
+
+  const WIN_MSGS = [
+    n => `Amazing! You found all the pairs in ${n} ${n === 1 ? 'try' : 'tries'}! 🌟`,
+    n => `Wow, super smart! Only ${n} ${n === 1 ? 'try' : 'tries'} needed! 🎉`,
+    n => `You're a memory champion! ${n} total ${n === 1 ? 'try' : 'tries'}! 🏅`,
+    n => `Brilliant! All matches found in just ${n} ${n === 1 ? 'try' : 'tries'}! ⭐`,
+  ];
+
+  const STAR_ICONS    = ['⭐', '✨', '🌟'];
+  const SPARKLE_ICONS = ['⭐', '✨', '🌟', '🎉', '🥳', '🎊'];
+
+  /* ── Game state ────────────────────────────────────── */
+
+  let currentCount  = 4;
+  let currentMode   = 'animals';
+  let currentPlayer = '';
+  let flipped       = [];
+  let matchedPairs  = 0;
+  let tries         = 0;
+  let locked        = false;
+
+  /* ── Audio state ───────────────────────────────────── */
+
+  let audioCtx = null;
+  let muted    = false;
+
+  /* ── DOM refs ──────────────────────────────────────── */
+
+  const grid    = document.getElementById('grid');
+  const matchEl = document.getElementById('match-count');
+  const triesEl = document.getElementById('tries-count');
+  const overlay = document.getElementById('win-overlay');
+  const muteBtn = document.getElementById('mute-btn');
+
+  /* ── Init: load persisted mute preference ──────────── */
+
+  try {
+    if (localStorage.getItem('match_muted') === 'true') {
+      muted = true;
+      muteBtn.textContent = '🔇';
+    }
+  } catch (e) {}
+
+  /* ── Audio helpers ─────────────────────────────────── */
+
+  function getAudioCtx() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch (e) { return null; }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playMatchSound() {
+    if (muted) return;
+    const ctx = getAudioCtx(); if (!ctx) return;
+    const t = ctx.currentTime;
+    [[659, 0], [880, 0.12]].forEach(([freq, dt]) => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.22, t + dt);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.28);
+      osc.start(t + dt); osc.stop(t + dt + 0.32);
+    });
+  }
+
+  function playMismatchSound() {
+    if (muted) return;
+    const ctx = getAudioCtx(); if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(200, t);
+    osc.frequency.exponentialRampToValueAtTime(90, t + 0.22);
+    gain.gain.setValueAtTime(0.18, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    osc.start(t); osc.stop(t + 0.32);
+  }
+
+  function playWinFanfare() {
+    if (muted) return;
+    const ctx = getAudioCtx(); if (!ctx) return;
+    const t = ctx.currentTime;
+    [523, 659, 784, 880, 1047].forEach((freq, i) => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine'; osc.frequency.value = freq;
+      const s = t + i * 0.14;
+      gain.gain.setValueAtTime(0.26, s);
+      gain.gain.exponentialRampToValueAtTime(0.001, s + 0.3);
+      osc.start(s); osc.stop(s + 0.35);
+    });
+  }
+
+  function toggleMute() {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    try { localStorage.setItem('match_muted', muted); } catch (e) {}
+  }
+
+  /* ── Best score (per player + difficulty) ──────────── */
+
+  function updateBestScore(score) {
+    try {
+      const key  = `match_best_${currentPlayer}_${currentCount}`;
+      const raw  = localStorage.getItem(key);
+      const prev = raw !== null ? parseInt(raw) : null;
+      if (prev === null || score < prev) {
+        localStorage.setItem(key, score);
+        return { isFirstTime: prev === null, isNewBest: true, prevBest: prev };
+      }
+      return { isFirstTime: false, isNewBest: false, prevBest: prev };
+    } catch (e) {
+      return { isFirstTime: false, isNewBest: false, prevBest: null };
+    }
+  }
+
+  /* ── Welcome / name picker ─────────────────────────── */
+
+  function unlockAudio() {
+    // iOS requires AudioContext to be resumed inside a user gesture; doing it here
+    // ensures all later setTimeout-deferred sounds work without re-prompting.
+    const ctx = getAudioCtx(); if (!ctx) return;
+    const buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.connect(ctx.destination); src.start(0);
+  }
+
+  function pickName(name) {
+    currentPlayer = name;
+    unlockAudio(); // unlock AudioContext inside this user-gesture click
+    document.getElementById('welcome-overlay').classList.add('hidden');
+    startGame(currentCount);
+  }
+
+  function showCustomName() {
+    document.getElementById('custom-name-area').classList.add('show');
+    document.getElementById('custom-name-input').focus();
+  }
+
+  function pickCustomName() {
+    const val = document.getElementById('custom-name-input').value.trim();
+    if (val) pickName(val);
+  }
+
+  document.getElementById('custom-name-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') pickCustomName();
+  });
+
+  /* ── Mode toggle ───────────────────────────────────── */
+
+  function setMode(mode) {
+    currentMode = mode;
+    document.querySelectorAll('.mode-btn').forEach(btn =>
+      btn.classList.toggle('active', btn.dataset.mode === mode)
+    );
+    if (currentPlayer) startGame(currentCount);
+  }
+
+  /* ── startGame(count) ──────────────────────────────── */
+
+  function startGame(count) {
+    currentCount = count;
+    flipped      = [];
+    matchedPairs = 0;
+    tries        = 0;
+    locked       = false;
+
+    matchEl.textContent = 0;
+    triesEl.textContent = 0;
+
+    document.querySelectorAll('.diff-btn').forEach(btn =>
+      btn.classList.toggle('active', +btn.dataset.count === count)
+    );
+
+    const pairs  = count / 2;
+    const source = currentMode === 'letters' ? LETTERS
+                 : currentMode === 'numbers' ? NUMBERS
+                 : ANIMALS;
+
+    const items = source.slice(0, pairs);
+    const deck  = shuffle([...items, ...items]);
+
+    const cols    = count === 4 ? 2 : 4;
+    const maxSize = count === 4 ? 130 : 110;
+    const availW  = document.documentElement.clientWidth - 24; // subtract body side padding
+    const size    = Math.min(maxSize, Math.floor((availW - (cols - 1) * 12) / cols));
+    const fs      = Math.round(size * 0.5) + 'px';
+
+    grid.style.gridTemplateColumns = `repeat(${cols}, ${size}px)`;
+    grid.innerHTML = '';
+
+    deck.forEach(value => {
+      const card = document.createElement('div');
+      card.className      = 'card';
+      card.style.width    = size + 'px';
+      card.style.height   = size + 'px';
+      card.dataset.animal = value; // existing attribute name — used for match checks
+
+      let frontFace;
+      if (currentMode === 'animals') {
+        frontFace = `<div class="card-face card-front" style="font-size:${fs}">${value}</div>`;
+      } else {
+        const color = CARD_COLORS[items.indexOf(value)] || '#7c3aed';
+        frontFace = `<div class="card-face card-front text-card" style="font-size:${fs};background:${color}">${value}</div>`;
+      }
+
+      card.innerHTML = `
+        <div class="card-inner">
+          <div class="card-face card-back">?</div>
+          ${frontFace}
+        </div>`;
+
+      card.addEventListener('click', () => onFlip(card));
+      grid.appendChild(card);
+    });
+
+    overlay.classList.remove('show');
+  }
+
+  /* ── replayGame() ──────────────────────────────────── */
+
+  function replayGame() { startGame(currentCount); }
+
+  /* ── onFlip(card) ──────────────────────────────────── */
+
+  function onFlip(card) {
+    if (locked)                             return;
+    if (card.classList.contains('flipped')) return;
+    if (card.classList.contains('matched')) return;
+
+    card.classList.add('flipped');
+    flipped.push(card);
+
+    if (flipped.length < 2) return;
+
+    tries++;
+    triesEl.textContent = tries;
+
+    const [a, b] = flipped;
+
+    if (a.dataset.animal === b.dataset.animal) {
+      matchedPairs++;
+      matchEl.textContent = matchedPairs;
+      flipped = [];
+
+      setTimeout(() => {
+        a.classList.add('matched');
+        b.classList.add('matched');
+        spawnStars(a);
+        spawnStars(b);
+        playMatchSound();
+        if (matchedPairs === currentCount / 2) {
+          setTimeout(showWin, 450);
+        }
+      }, 440);
+
+    } else {
+      locked = true;
+      playMismatchSound();
+      setTimeout(() => {
+        a.classList.remove('flipped');
+        b.classList.remove('flipped');
+        flipped = [];
+        locked  = false;
+      }, 900);
+    }
+  }
+
+  /* ── spawnStars(card) ──────────────────────────────── */
+
+  function spawnStars(card) {
+    const r  = card.getBoundingClientRect();
+    const cx = r.left + r.width  / 2;
+    const cy = r.top  + r.height / 2;
+
+    for (let i = 0; i < 6; i++) {
+      const el       = document.createElement('div');
+      el.className   = 'star';
+      el.textContent = STAR_ICONS[Math.floor(Math.random() * STAR_ICONS.length)];
+      el.style.left  = cx + (Math.random() - 0.5) * 80 + 'px';
+      el.style.top   = cy + 'px';
+      el.style.fontSize       = (1.1 + Math.random() * 0.9).toFixed(1) + 'rem';
+      el.style.animationDelay = (Math.random() * 0.25).toFixed(2) + 's';
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1500);
+    }
+  }
+
+  /* ── showWin() ─────────────────────────────────────── */
+
+  function showWin() {
+    const pairs = currentCount / 2;
+    const stars = tries <= pairs ? 3 : tries <= pairs * 2 ? 2 : 1;
+    const labels = { 3: 'Perfect!', 2: 'Great job!', 1: 'Keep practicing!' };
+
+    document.getElementById('win-stars').textContent     = '⭐'.repeat(stars);
+    document.getElementById('win-star-label').textContent = labels[stars];
+    document.getElementById('win-title').textContent      = `${currentPlayer}, you did it!`;
+
+    const fn = WIN_MSGS[Math.floor(Math.random() * WIN_MSGS.length)];
+    document.getElementById('win-msg').textContent = fn(tries);
+
+    const { isFirstTime, isNewBest, prevBest } = updateBestScore(tries);
+    const bestEl = document.getElementById('win-best-score');
+    if (isFirstTime) {
+      bestEl.innerHTML = 'First time playing! 🎊';
+    } else if (isNewBest) {
+      bestEl.innerHTML = `<span class="new-best">⭐ New best score: ${tries} ${tries === 1 ? 'try' : 'tries'}!</span>`;
+    } else {
+      bestEl.textContent = `Your best score: ${prevBest} ${prevBest === 1 ? 'try' : 'tries'}`;
+    }
+
+    // Rebuild win-box sparkles each time
+    const box = overlay.querySelector('.win-box');
+    box.querySelectorAll('.win-sparkle').forEach(s => s.remove());
+
+    for (let i = 0; i < 14; i++) {
+      const s     = document.createElement('div');
+      s.className = 'win-sparkle';
+      s.textContent             = SPARKLE_ICONS[Math.floor(Math.random() * SPARKLE_ICONS.length)];
+      s.style.left              = (Math.random() * 100).toFixed(1) + '%';
+      s.style.fontSize          = (1.1 + Math.random() * 1.3).toFixed(1) + 'rem';
+      s.style.animationDuration = (1.8 + Math.random() * 1.6).toFixed(1) + 's';
+      s.style.animationDelay    = (Math.random() * 2).toFixed(2) + 's';
+      box.appendChild(s);
+    }
+
+    overlay.classList.add('show');
+    playWinFanfare();
+  }
+
+  /* ── Fisher-Yates shuffle ──────────────────────────── */
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+</script>
+
+</body>
+</html>
