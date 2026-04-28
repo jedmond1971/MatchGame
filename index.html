@@ -123,6 +123,34 @@
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
     }
 
+    /* ── Match feedback ── */
+    #feedback {
+      position: fixed;
+      left: 50%;
+      top: calc(92px + env(safe-area-inset-top, 0px));
+      transform: translateX(-50%) scale(0.92);
+      z-index: 700;
+      min-width: min(88vw, 360px);
+      padding: 14px 22px;
+      border-radius: 999px;
+      background: #fff;
+      border: 4px solid #fbbf24;
+      color: #6d28d9;
+      font-size: clamp(1.25rem, 5vw, 2rem);
+      font-weight: 900;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(124, 58, 237, 0.24);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #feedback.show { animation: feedbackPop 1.15s ease both; }
+    @keyframes feedbackPop {
+      0%   { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(0.75); }
+      18%  { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.08); }
+      78%  { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.9); }
+    }
+
     /* ── Card grid ── */
     #grid { display: grid; gap: 12px; }
 
@@ -411,6 +439,12 @@
     }
 
     @media (max-width: 460px) {
+      body { padding-left: 8px; padding-right: 8px; }
+      h1 { font-size: 2rem; margin-bottom: 14px; }
+      .mode-btn { padding: 8px 14px; font-size: 0.9rem; }
+      .diff-btn { padding: 9px 15px; font-size: 0.92rem; }
+      .stats { gap: 8px; margin-bottom: 16px; }
+      .stat { padding: 7px 12px; font-size: 0.98rem; }
       .win-box { padding: 28px 24px; }
     }
   </style>
@@ -445,6 +479,9 @@
 
 <div class="mode-btns">
   <button class="mode-btn active" data-mode="animals" onclick="setMode('animals')">🐾 Animals</button>
+  <button class="mode-btn" data-mode="vehicles" onclick="setMode('vehicles')">🚗 Vehicles</button>
+  <button class="mode-btn" data-mode="dinosaurs" onclick="setMode('dinosaurs')">🦕 Dinos</button>
+  <button class="mode-btn" data-mode="shapes" onclick="setMode('shapes')">🔷 Shapes</button>
   <button class="mode-btn" data-mode="letters" onclick="setMode('letters')">🔤 Letters</button>
   <button class="mode-btn" data-mode="numbers" onclick="setMode('numbers')">🔢 Numbers</button>
 </div>
@@ -453,6 +490,8 @@
   <button class="diff-btn" data-count="4"  onclick="startGame(4)">Easy (4)</button>
   <button class="diff-btn" data-count="8"  onclick="startGame(8)">Medium (8)</button>
   <button class="diff-btn" data-count="12" onclick="startGame(12)">Hard (12)</button>
+  <button class="diff-btn" data-count="16" onclick="startGame(16)">Big (16)</button>
+  <button class="diff-btn" data-count="20" onclick="startGame(20)">Mega (20)</button>
 </div>
 
 <div class="stats">
@@ -460,6 +499,7 @@
   <div class="stat">🎯 Tries: <span id="tries-count">0</span></div>
 </div>
 
+<div id="feedback" aria-live="polite"></div>
 <div id="grid"></div>
 
 <!-- ── Win overlay ────────────────────────────────────── -->
@@ -479,8 +519,20 @@
   /* ── Constants ─────────────────────────────────────── */
 
   const ANIMALS = ['🐶','🐱','🐸','🐮','🐼','🦁','🐨','🐯','🦊','🐺','🐷','🐻'];
+  const VEHICLES = ['🚗','🚒','🚜','🚂','✈️','🚀','🚁','🚓','🚌','🚲','🚢','🏎️'];
+  const DINOSAURS = ['🦖','🦕','🐲','🐉','🥚','🌋','🦴','🌿','🌴','💎','⭐','🔥'];
+  const SHAPES = ['🔴','🟠','🟡','🟢','🔵','🟣','⭐','❤️','🔷','🔶','⬛','⚪'];
   const LETTERS = ['A','B','C','D','E','F','G','H','I','J','K','L'];
   const NUMBERS = ['1','2','3','4','5','6','7','8','9','10','11','12'];
+
+  const MODE_DATA = {
+    animals: { title: 'Animal Match!', icon: '🐾', items: ANIMALS },
+    vehicles: { title: 'Vehicle Match!', icon: '🚗', items: VEHICLES },
+    dinosaurs: { title: 'Dino Match!', icon: '🦕', items: DINOSAURS },
+    shapes: { title: 'Shape Match!', icon: '🔷', items: SHAPES },
+    letters: { title: 'Letter Match!', icon: '🔤', items: LETTERS },
+    numbers: { title: 'Number Match!', icon: '🔢', items: NUMBERS },
+  };
 
   const CARD_COLORS = [
     '#FF6B6B','#FF9F43','#FECA57','#1DD1A1',
@@ -496,7 +548,8 @@
   ];
 
   const STAR_ICONS    = ['⭐', '✨', '🌟'];
-  const SPARKLE_ICONS = ['⭐', '✨', '🌟', '🎉', '🥳', '🎊'];
+  const SPARKLE_ICONS = ['⭐', '✨', '🌟', '🎉', '🥳', '🎊', '💫'];
+  const MATCH_WORDS   = ['Yay!', 'Nice!', 'You found it!', 'Great match!', 'Woohoo!'];
 
   /* ── Game state ────────────────────────────────────── */
 
@@ -520,6 +573,8 @@
   const triesEl = document.getElementById('tries-count');
   const overlay = document.getElementById('win-overlay');
   const muteBtn = document.getElementById('mute-btn');
+  const titleEl = document.querySelector('h1');
+  const feedbackEl = document.getElementById('feedback');
 
   /* ── Init: load persisted mute preference ──────────── */
 
@@ -541,18 +596,76 @@
     return audioCtx;
   }
 
-  function playMatchSound() {
+  function playTone(freq, start, duration, type = 'sine', volume = 0.2) {
+    const ctx = getAudioCtx(); if (!ctx) return;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    osc.start(start); osc.stop(start + duration + 0.04);
+  }
+
+  function playNoise(start, duration, volume = 0.12) {
+    const ctx = getAudioCtx(); if (!ctx) return;
+    const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buffer;
+    src.connect(gain); gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    src.start(start); src.stop(start + duration);
+  }
+
+  function playMatchSound(value) {
     if (muted) return;
     const ctx = getAudioCtx(); if (!ctx) return;
     const t = ctx.currentTime;
-    [[659, 0], [880, 0.12]].forEach(([freq, dt]) => {
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.type = 'sine'; osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.22, t + dt);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.28);
-      osc.start(t + dt); osc.stop(t + dt + 0.32);
-    });
+
+    if (currentMode === 'vehicles') {
+      playTone(196, t, 0.12, 'square', 0.16);
+      playTone(247, t + 0.13, 0.12, 'square', 0.14);
+      playTone(392, t + 0.28, 0.2, 'triangle', 0.2);
+      return;
+    }
+
+    if (currentMode === 'dinosaurs') {
+      playTone(120, t, 0.22, 'sawtooth', 0.16);
+      playTone(90, t + 0.08, 0.3, 'triangle', 0.12);
+      playTone(330, t + 0.32, 0.22, 'sine', 0.16);
+      return;
+    }
+
+    if (currentMode === 'shapes') {
+      [523, 659, 784].forEach((freq, i) => playTone(freq, t + i * 0.09, 0.22, 'sine', 0.18));
+      return;
+    }
+
+    if (currentMode === 'letters' || currentMode === 'numbers') {
+      [440, 554, 659, 880].forEach((freq, i) => playTone(freq, t + i * 0.07, 0.18, 'triangle', 0.16));
+      return;
+    }
+
+    const animalSounds = {
+      '🐶': [220, 330, 220],
+      '🐱': [660, 740, 620],
+      '🐸': [150, 120, 150],
+      '🐮': [130, 165, 130],
+      '🐼': [294, 392, 294],
+      '🦁': [110, 98, 147],
+      '🐨': [330, 392, 330],
+      '🐯': [147, 196, 147],
+      '🦊': [523, 392, 523],
+      '🐺': [196, 247, 294],
+      '🐷': [330, 262, 330],
+      '🐻': [123, 165, 123],
+    };
+    const notes = animalSounds[value] || [659, 880];
+    notes.forEach((freq, i) => playTone(freq, t + i * 0.1, 0.22, i % 2 ? 'triangle' : 'sine', 0.19));
   }
 
   function playMismatchSound() {
@@ -567,6 +680,12 @@
     gain.gain.setValueAtTime(0.18, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
     osc.start(t); osc.stop(t + 0.32);
+  }
+
+  function playFlipSound() {
+    if (muted) return;
+    const ctx = getAudioCtx(); if (!ctx) return;
+    playTone(520, ctx.currentTime, 0.08, 'triangle', 0.07);
   }
 
   function playWinFanfare() {
@@ -646,6 +765,8 @@
     document.querySelectorAll('.mode-btn').forEach(btn =>
       btn.classList.toggle('active', btn.dataset.mode === mode)
     );
+    const data = MODE_DATA[mode];
+    titleEl.textContent = `${data.icon} ${data.title}`;
     if (currentPlayer) startGame(currentCount);
   }
 
@@ -666,15 +787,13 @@
     );
 
     const pairs  = count / 2;
-    const source = currentMode === 'letters' ? LETTERS
-                 : currentMode === 'numbers' ? NUMBERS
-                 : ANIMALS;
+    const source = MODE_DATA[currentMode].items;
 
     const items = source.slice(0, pairs);
     const deck  = shuffle([...items, ...items]);
 
-    const cols    = count === 4 ? 2 : 4;
-    const maxSize = count === 4 ? 130 : 110;
+    const cols    = count === 4 ? 2 : count <= 16 ? 4 : 5;
+    const maxSize = count === 4 ? 140 : count <= 12 ? 112 : count === 16 ? 100 : 88;
     const availW  = document.documentElement.clientWidth - 24; // subtract body side padding
     const size    = Math.min(maxSize, Math.floor((availW - (cols - 1) * 12) / cols));
     const fs      = Math.round(size * 0.5) + 'px';
@@ -690,7 +809,7 @@
       card.dataset.animal = value; // existing attribute name — used for match checks
 
       let frontFace;
-      if (currentMode === 'animals') {
+      if (currentMode === 'animals' || currentMode === 'vehicles' || currentMode === 'dinosaurs' || currentMode === 'shapes') {
         frontFace = `<div class="card-face card-front" style="font-size:${fs}">${value}</div>`;
       } else {
         const color = CARD_COLORS[items.indexOf(value)] || '#7c3aed';
@@ -708,6 +827,7 @@
     });
 
     overlay.classList.remove('show');
+    feedbackEl.classList.remove('show');
   }
 
   /* ── replayGame() ──────────────────────────────────── */
@@ -722,6 +842,7 @@
     if (card.classList.contains('matched')) return;
 
     card.classList.add('flipped');
+    playFlipSound();
     flipped.push(card);
 
     if (flipped.length < 2) return;
@@ -741,7 +862,8 @@
         b.classList.add('matched');
         spawnStars(a);
         spawnStars(b);
-        playMatchSound();
+        showMatchFeedback(a.dataset.animal);
+        playMatchSound(a.dataset.animal);
         if (matchedPairs === currentCount / 2) {
           setTimeout(showWin, 450);
         }
@@ -755,8 +877,18 @@
         b.classList.remove('flipped');
         flipped = [];
         locked  = false;
-      }, 900);
+      }, 1150);
     }
+  }
+
+  /* ── showMatchFeedback(value) ──────────────────────── */
+
+  function showMatchFeedback(value) {
+    const word = MATCH_WORDS[Math.floor(Math.random() * MATCH_WORDS.length)];
+    feedbackEl.textContent = `${word} ${value} ${value}`;
+    feedbackEl.classList.remove('show');
+    void feedbackEl.offsetWidth;
+    feedbackEl.classList.add('show');
   }
 
   /* ── spawnStars(card) ──────────────────────────────── */
